@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import MagicMock, patch
-from app import get_quote, MINTS
+from app import get_quote, estimate_monthly_revenue, MINTS
 
 
 class TestMultiHopperQuote(unittest.TestCase):
@@ -44,6 +44,23 @@ class TestMultiHopperQuote(unittest.TestCase):
         self.assertEqual(res["outAmount"], 1.0)
         called_params = mock_get.call_args.kwargs["params"]
         self.assertEqual(called_params["amount"], "55000000")
+
+    def test_rejects_non_positive_amount(self):
+        with self.assertRaises(ValueError):
+            get_quote("SOL", "USDC", 0)
+        with self.assertRaises(ValueError):
+            get_quote("SOL", "USDC", -2.5)
+
+    def test_estimate_monthly_revenue(self):
+        res = estimate_monthly_revenue(10000, fee_bps=50)
+        self.assertEqual(res["integratorRevBps"], 25.0)
+        self.assertAlmostEqual(res["dailyIntegratorRevenueUsd"], 25.0, places=4)
+        self.assertAlmostEqual(res["monthlyIntegratorRevenueUsd"], 750.0, places=2)
+        self.assertAlmostEqual(res["yearlyIntegratorRevenueUsd"], 9125.0, places=2)
+
+    def test_estimate_monthly_revenue_negative(self):
+        with self.assertRaises(ValueError):
+            estimate_monthly_revenue(-100)
 
 
 if __name__ == "__main__":

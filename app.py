@@ -12,9 +12,13 @@ MINTS = {
 }
 
 def get_quote(from_sym: str, to_sym: str, amount_ui: float, fee_bps: int = 50):
-    in_mint = MINTS.get(from_sym.upper(), from_sym)
-    out_mint = MINTS.get(to_sym.upper(), to_sym)
-    decimals = 9 if from_sym.upper() == "SOL" else 6
+    if amount_ui <= 0:
+        raise ValueError("amount must be greater than 0")
+    from_u = from_sym.upper()
+    to_u = to_sym.upper()
+    in_mint = MINTS.get(from_u, from_sym)
+    out_mint = MINTS.get(to_u, to_sym)
+    decimals = 9 if from_u == "SOL" else 6
     amount_raw = int(amount_ui * (10 ** decimals))
 
     params = {
@@ -26,17 +30,36 @@ def get_quote(from_sym: str, to_sym: str, amount_ui: float, fee_bps: int = 50):
     r = requests.get(JUPITER_QUOTE_API, params=params, timeout=15)
     r.raise_for_status()
     q = r.json()
-    out_decimals = 9 if to_sym.upper() == "SOL" else 6
+    out_decimals = 9 if to_u == "SOL" else 6
     out_ui = int(q["outAmount"]) / (10 ** out_decimals)
     integrator_rev_bps = fee_bps / 2  # 0.25% of 0.5% fee
     return {
-        "from": from_sym.upper(),
-        "to": to_sym.upper(),
+        "from": from_u,
+        "to": to_u,
         "inAmount": amount_ui,
         "outAmount": round(out_ui, 6),
         "priceImpactPct": q.get("priceImpactPct"),
         "routePlanSteps": len(q.get("routePlan", [])),
+        "feeBps": fee_bps,
+        "integratorRevBps": integrator_rev_bps,
         "estimatedIntegratorFee": round(out_ui * (integrator_rev_bps / 10000), 6),
+    }
+
+
+def estimate_monthly_revenue(daily_volume_usd: float, fee_bps: int = 50) -> dict:
+    if daily_volume_usd < 0:
+        raise ValueError("daily_volume_usd must be non-negative")
+    integrator_rev_bps = fee_bps / 2  # 50% rev-share split
+    rate = integrator_rev_bps / 10000
+    daily_rev = daily_volume_usd * rate
+    return {
+        "dailyVolumeUsd": round(daily_volume_usd, 2),
+        "monthlyVolumeUsd": round(daily_volume_usd * 30, 2),
+        "feeBps": fee_bps,
+        "integratorRevBps": integrator_rev_bps,
+        "dailyIntegratorRevenueUsd": round(daily_rev, 4),
+        "monthlyIntegratorRevenueUsd": round(daily_rev * 30, 2),
+        "yearlyIntegratorRevenueUsd": round(daily_rev * 365, 2),
     }
 
 def main():
